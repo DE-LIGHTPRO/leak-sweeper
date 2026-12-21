@@ -34,6 +34,7 @@ STATE_BRANCH = "state"
 STATE_PATH = "state.db.gz"
 API_URL = "https://api.github.com/repos/%s/contents/%s?ref=%s" % (STATE_REPO, STATE_PATH, STATE_BRANCH)
 RAW_URL = "https://raw.githubusercontent.com/%s/%s/%s" % (STATE_REPO, STATE_BRANCH, STATE_PATH)
+STATE_GIT_URL = "https://github.com/DE-LIGHTPRO/leak-sweeper-state.git"
 USER_AGENT = "leak-sweeper-cloudview"
 
 
@@ -58,6 +59,50 @@ def _headers(token):
     if token:
         h["Authorization"] = "Bearer " + token
     return h
+
+
+def git_fetch_snapshot(repo_dir, timeout=45):
+    """Fetch the latest state branch over git and return the gzipped snapshot bytes.
+
+    raw.githubusercontent.com is CDN-cached for several minutes, and the REST API is
+    slow/flaky on some networks; a shallow git fetch always returns the freshly
+    pushed snapshot. The bare cache is pruned after each fetch so it stays tiny.
+    """
+    repo_dir = Path(repo_dir)
+    repo_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(repo_dir, 0o700)
+    except OSError:
+        pass
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    path = env.get("PATH", "")
+    if "/opt/homebrew/bin" not in path.split(":"):
+        env["PATH"] = "/opt/homebrew/bin:" + path
+    git = shutil.which("git") or "/usr/bin/git"
+    if not (repo_dir / "HEAD").exists():
+        subprocess.run([git, "init", "--bare", "-q", str(repo_dir)], check=True, env=env,
+                       timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    gh = shutil.which("gh", path=env["PATH"]) or "/opt/homebrew/bin/gh"
+    base = [git, "-C", str(repo_dir), "-c", "credential.helper="]
+    if os.path.exists(gh):
+        base += ["-c", "credential.helper=!%s auth git-credential" % gh]
+    base += ["-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=15"]
+    r = subprocess.run(base + ["fetch", "-q", "--depth=1", "--no-tags", STATE_GIT_URL, STATE_BRANCH],
+                       env=env, timeout=timeout, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    if r.returncode != 0:
+        raise RuntimeError("git fetch failed: " + r.stderr.decode("utf-8", "replace")[-160:])
+    r = subprocess.run([git, "-C", str(repo_dir), "show", "FETCH_HEAD:" + STATE_PATH],
+                       env=env, timeout=20, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode != 0 or not r.stdout:
+        raise RuntimeError("git show failed: " + r.stderr.decode("utf-8", "replace")[-160:])
+    raw = r.stdout
+    # The state branch is force-pushed single-commit snapshots: drop old objects.
+    subprocess.run([git, "-C", str(repo_dir), "reflog", "expire", "--expire=now", "--all"],
+                   env=env, timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run([git, "-C", str(repo_dir), "gc", "--prune=now", "-q"],
+                   env=env, timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return raw
 
 
 def download_snapshot(session, token=None, timeout=30):
@@ -128,8 +173,12 @@ def install_snapshot(raw, dest):
         raise
 
 
-def _sync_once(session, db_file):
-    raw = download_snapshot(session)
+def _sync_once(session, db_file, repo_dir):
+    try:
+        raw = git_fetch_snapshot(repo_dir)
+    except Exception as e:  # noqa: BLE001
+        log.debug("git snapshot fetch failed (%s); trying HTTP fallback", str(e)[:120])
+        raw = download_snapshot(session)
     install_snapshot(raw, db_file)
     return len(raw)
 
@@ -144,6 +193,7 @@ def run_viewer(config_path=None, port=None):
 
     vc = cfg.get("cloud_viewer") or {}
     db_file = resolve_path(cfg, vc.get("snapshot_file", "data/cloud-viewer.db"))
+    repo_dir = resolve_path(cfg, vc.get("git_cache", "data/cloud-viewer-state.git"))
     interval = max(10, int(vc.get("sync_interval", 30)))
 
     view_cfg = copy.deepcopy(cfg)
@@ -162,7 +212,7 @@ def run_viewer(config_path=None, port=None):
         last_err = ""
         while not stop.is_set():
             try:
-                n = _sync_once(session, db_file)
+                n = _sync_once(session, db_file, repo_dir)
                 if not synced.is_set():
                     log.info("cloud snapshot synced (%d bytes) -> %s", n, db_file)
                 else:

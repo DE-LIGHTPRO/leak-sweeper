@@ -423,7 +423,7 @@ moved to `inbox/processed/` (mode 0600); delete them after use.
   (`enabled`, `bot_token`, `chat_id`), `webhook` (`enabled`, `url`, `format`,
   `headers`).
 - `dashboard`: `enabled`, `host` (default `127.0.0.1`), `port` (8787).
-- `cloud_viewer`: optional `snapshot_file` (default `data/cloud-viewer.db`) and `sync_interval` (seconds, default 30) for the local read-only cloud mirror.
+- `cloud_viewer`: optional `snapshot_file` (default `data/cloud-viewer.db`), `git_cache` (default `data/cloud-viewer-state.git`) and `sync_interval` (seconds, default 30) for the local read-only cloud mirror (fresh shallow git fetch of the private state branch, pruned every sync).
 - `destination_monitor`: `enabled`, `interval` (120 s) - read-only monitor of
   the destination wallet on every chain, alerts on increases.
 - `chain_workers` (16), `candidate_workers` (4): parallelism for account/chain
