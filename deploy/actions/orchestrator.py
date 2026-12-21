@@ -124,8 +124,12 @@ def main():
     signal.signal(signal.SIGINT, _on_sig)
 
     out = open(os.path.join(app_dir, "logs", "process.out"), "ab", buffering=0)
+    # Dependencies come from the pinned deploy/requirements.txt installed fresh for this
+    # ephemeral job; don't let sweeper's local daily pip self-update drift from those pins.
+    agent_env = dict(os.environ)
+    agent_env["LEAK_SWEEPER_DISABLE_SELF_UPDATE"] = "1"
     proc = subprocess.Popen([sys.executable, "-m", "sweeper", "run"], cwd=app_dir,
-                            stdout=out, stderr=subprocess.STDOUT)
+                            stdout=out, stderr=subprocess.STDOUT, env=agent_env)
     log("agent started pid=%d; budget=%.1f min; checkpoint every %.0fs" % (
         proc.pid, args.duration_minutes, args.checkpoint_seconds))
 

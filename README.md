@@ -251,11 +251,15 @@ under the same GitHub account (created and configured automatically by
   through an SSH deploy key scoped to that repository only. It holds the
   encrypted SQLite state database and a bounded tail of the agent log.
 - **Repository secrets:** `CONFIG_B64` (base64 of `config.json`, which contains
-  the Telegram bot token and ntfy topic) and `MASTER_KEY_B64` (base64 of
-  `data/master.key`). Optional `GH_PAT` (a classic GitHub token with `repo` and
-  `gist` scopes) is used for GitHub code/gist search so the runner is not
-  throttled like the built-in Actions token; if absent it falls back to the
-  ephemeral `github.token`. Secrets are injected only into the scheduled
+  the Telegram bot token and ntfy topic), `MASTER_KEY_B64` (base64 of
+  `data/master.key`) and `STATE_DEPLOY_KEY` (SSH deploy key limited to the
+  private state repo). Optional `GH_PAT` is used for GitHub code/gist search so
+  the runner is not throttled like the built-in Actions token; if absent it
+  falls back to the ephemeral `github.token`. Use a least-privilege token for
+  public read (for example a fine-grained token with public read-only access, or
+  reduce the classic token's scopes and verify code/gist search still works)
+  instead of keeping broad `repo`, `workflow`, `read:org` and `gist` scopes, and
+  rotate it if it was ever exposed. Secrets are injected only into the scheduled
   workflow and are never printed. The vault mnemonic stays only on the Mac - the
   cloud runner only needs the public destination addresses already in
   `config.json`.
@@ -271,7 +275,13 @@ transient failures self-heal without a tight crash loop. A manual cancellation
 stops the chain. The `*/5` cron trigger is a best-effort extra fallback only:
 GitHub often delays or coalesces scheduled public workflows, so the chain never
 waits for cron. A tiny heartbeat commit keeps scheduled workflows from being
-paused for repository inactivity.
+paused for repository inactivity. The runner clones the private state repo over
+SSH with GitHub's published host keys pinned in `known_hosts`
+(`StrictHostKeyChecking=yes`, no runtime `ssh-keyscan` trust-on-first-use), and
+`actions/checkout` / `actions/setup-python` are pinned to full commit SHAs. Each
+job installs the pinned `deploy/requirements.txt` fresh, and the orchestrator
+sets `LEAK_SWEEPER_DISABLE_SELF_UPDATE=1` so the agent's daily pip self-update
+never drifts from those pins mid-run; local/VPS installs keep auto-update on.
 
 Trade-offs and limits of cloud mode:
 
@@ -399,7 +409,7 @@ moved to `inbox/processed/` (mode 0600); delete them after use.
   and candidate evaluation.
 - `evm.receipt_timeout` (60 s) - how long to wait for a sweep receipt before
   marking it pending.
-- `self_update`: `enabled`, `interval_hours` (24) - daily dependency self-update.
+- `self_update`: `enabled`, `interval_hours` (24) - daily dependency self-update for long-lived local/VPS installs. The GitHub Actions runner sets `LEAK_SWEEPER_DISABLE_SELF_UPDATE=1` because it reinstalls the pinned `deploy/requirements.txt` fresh on every job.
 - `backup_hours` (24), `backup_keep` (7).
 - `http_timeout`, `max_text_bytes`, `log_level`.
 

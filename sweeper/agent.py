@@ -236,6 +236,12 @@ class Agent:
 
     def _self_update_check(self, now):
         """Daily dependency self-update in a background thread (never blocks polling/sweeps)."""
+        # Ephemeral cloud runners install the pinned deploy/requirements.txt fresh on every
+        # start; upgrading packages mid-run would diverge from those pins. The orchestrator
+        # sets this flag so auto-updates apply only to long-lived local/VPS installs.
+        if str(os.environ.get("LEAK_SWEEPER_DISABLE_SELF_UPDATE", "")).strip().lower() in (
+                "1", "true", "yes", "on"):
+            return
         uc = self.cfg.get("self_update") or {}
         if not uc.get("enabled", True):
             return

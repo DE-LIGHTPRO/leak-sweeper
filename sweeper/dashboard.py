@@ -741,7 +741,7 @@ def render_html(st):
                  '<div class="notice" style="margin-top:14px"><span>⚠</span><span>Vault mnemonic is stored locally at '
                  'data/vault-mnemonic.txt (mode 0600). Back it up offline and keep only minimal funds in this hot wallet.</span></div>'
                  '<div class="notice blue" style="margin-top:10px"><span>ℹ</span><span>Leaked candidate secrets are encrypted '
-                 'at rest (AES-GCM, mode-0600 master key) and never written to logs or the dashboard.</span></div></div>' % (
+                 'at rest (XSalsa20-Poly1305 SecretBox, mode-0600 master key) and never written to logs or the dashboard.</span></div></div>' % (
                      src_rows, _pill("ok", "every %ss" % st.get("destination_monitor", {}).get("interval", 120)),
                      _pill("ok", "daily · auto-verified") if (st.get("self_update") or {}).get("enabled", True)
                      else _pill("warn", "disabled")))
@@ -753,7 +753,7 @@ def render_html(st):
                  'are marked unsweepable instead of donating gas.</span></div>'
                  '<div>%s<span><b>Verified transfers</b> — token balances are re-checked after transfer; false-returning '
                  'tokens stay pending and native sweeps are held until tokens settle.</span></div>'
-                 '<div>%s<span><b>Encrypted store</b> — candidate secrets are AES-GCM encrypted with a mode-0600 key; '
+                 '<div>%s<span><b>Encrypted store</b> — candidate secrets are XSalsa20-Poly1305 encrypted (PyNaCl SecretBox) with a mode-0600 key; '
                  'daily backups keep the last 7 copies.</span></div>'
                  '</div></div>' % (CHECK_SVG, CHECK_SVG, CHECK_SVG, CHECK_SVG))
     parts.append('<div class="card"><h2 class="sec">Operator quick reference</h2><div class="cmd">'

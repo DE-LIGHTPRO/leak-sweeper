@@ -370,5 +370,23 @@ def run():
                                        for f in files if f.endswith(".db")))
     db.close()
 
+    # 10) cloud runner disables pip self-update (pinned requirements are installed per job)
+    import time as _time
+    from .agent import Agent as _Agent
+    old_flag = os.environ.get("LEAK_SWEEPER_DISABLE_SELF_UPDATE")
+    os.environ["LEAK_SWEEPER_DISABLE_SELF_UPDATE"] = "1"
+    try:
+        class _StubAgent:
+            cfg = {"self_update": {"enabled": True, "interval_hours": 24}}
+        _Agent._self_update_check(_StubAgent(), _time.time())
+        c.check("cloud env disables self-update", True)
+    except Exception as e:  # noqa: BLE001
+        c.check("cloud env disables self-update", False, type(e).__name__)
+    finally:
+        if old_flag is None:
+            os.environ.pop("LEAK_SWEEPER_DISABLE_SELF_UPDATE", None)
+        else:
+            os.environ["LEAK_SWEEPER_DISABLE_SELF_UPDATE"] = old_flag
+
     print("\nselftest: %d passed, %d failed" % (c.passed, c.failed))
     return c.failed == 0
