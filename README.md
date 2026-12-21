@@ -266,8 +266,10 @@ dispatches its own successor, a concurrency group lets the pending run start
 within about a minute. The cron trigger every 5 minutes is the backup that keeps
 a successor waiting at all times. The orchestrator snapshots state every 120s
 and again on graceful shutdown, and a tiny heartbeat commit keeps scheduled
-workflows from being paused for repository inactivity. A failed startup does not
-queue a successor (avoiding crash loops); the next cron tick simply retries.
+workflows from being paused for repository inactivity. A clean exit queues its
+successor immediately; a failed run waits 5 minutes before queuing a successor
+so transient failures self-heal instead of crash-looping; a manually cancelled
+run stops the chain (the cron schedule will still pick it up again).
 
 Trade-offs and limits of cloud mode:
 

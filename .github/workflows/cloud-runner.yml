@@ -81,18 +81,6 @@ jobs:
           MINUTES="${MINUTES:-325}"
           python deploy/actions/orchestrator.py --state-dir /tmp/state-repo --duration-minutes "$MINUTES" --checkpoint-seconds 120
 
-      - name: Queue successor run
-        if: always() && steps.watcher.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          curl -sS -m 30 -o /dev/null -w "successor dispatch -> %{http_code}\n" \
-            -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/cloud-runner.yml/dispatches" \
-            -d '{"ref":"main"}' || true
-
       - name: Keep scheduled workflow active
         if: always()
         run: |
@@ -102,3 +90,18 @@ jobs:
           git add -f .heartbeat
           git commit -q -m "heartbeat $(date -u +%FT%TZ)" || true
           git push -q origin HEAD:main || (git pull --rebase -q origin main && git push -q origin HEAD:main) || true
+
+      - name: Queue successor run
+        if: always() && (steps.watcher.outcome == 'success' || steps.watcher.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ steps.watcher.outcome }}" = "failure" ]; then
+            sleep 300
+          fi
+          curl -sS -m 30 -o /dev/null -w "successor dispatch -> %{http_code}\n" \
+            -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/cloud-runner.yml/dispatches" \
+            -d '{"ref":"main"}' || true
