@@ -47,11 +47,23 @@ class GistSource:
         interval = float(self.cfg.get("interval", 180) or 180)
         max_files = int(self.cfg.get("max_files_per_cycle", 30))
         seen = self.db.kv_get("gists_seen", {}) or {}
+        headers = self._headers()
         try:
-            r = self.session.get(API + "/gists/public", params={"per_page": 100}, headers=self._headers(), timeout=25)
+            r = self.session.get(API + "/gists/public", params={"per_page": 100}, headers=headers, timeout=25)
         except Exception as e:  # noqa: BLE001
             log.warning("gists request failed: %s", str(e)[:160])
             return []
+        if r.status_code in (403, 429) and self.token and "Authorization" in headers:
+            # GitHub Actions' installation token (ghs_...) is rejected by some
+            # gist endpoints; retry anonymously before backing off.
+            anon = dict(headers)
+            anon.pop("Authorization", None)
+            try:
+                r2 = self.session.get(API + "/gists/public", params={"per_page": 100}, headers=anon, timeout=25)
+                if r2.status_code < 400:
+                    r = r2
+            except Exception:  # noqa: BLE001
+                pass
         if r.status_code in (403, 429):
             # Rate limited: back off automatically until the window resets.
             wait = 0
