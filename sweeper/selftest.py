@@ -370,7 +370,36 @@ def run():
                                        for f in files if f.endswith(".db")))
     db.close()
 
-    # 10) cloud runner disables pip self-update (pinned requirements are installed per job)
+    # 10) cloud viewer only installs valid gzipped SQLite snapshots, mode 0600
+    import gzip as _gzip
+    import sqlite3 as _sqlite3
+    from .cloudview import install_snapshot
+    snap_dest = os.path.join(tmp, "cloud-viewer.db")
+    src_db = os.path.join(tmp, "snap-src.db")
+    con = _sqlite3.connect(src_db)
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("create table kv(k text primary key, v text, updated_at int)")
+    con.execute("insert into kv values('telegram_offset','1',0)")
+    con.commit()
+    con.close()
+    with open(src_db, "rb") as _f:
+        raw_snap = _gzip.compress(_f.read())
+    install_snapshot(raw_snap, snap_dest)
+    con = _sqlite3.connect(snap_dest)
+    try:
+        snap_val = con.execute("select v from kv where k='telegram_offset'").fetchone()[0]
+    finally:
+        con.close()
+    c.check("cloudview snapshot install roundtrip",
+            snap_val == "1" and (os.stat(snap_dest).st_mode & 0o777) == 0o600)
+    bad_snap = False
+    try:
+        install_snapshot(b"not gzip", snap_dest)
+    except Exception:  # noqa: BLE001
+        bad_snap = True
+    c.check("cloudview rejects invalid snapshot", bad_snap)
+
+    # 11) cloud runner disables pip self-update (pinned requirements are installed per job)
     import time as _time
     from .agent import Agent as _Agent
     old_flag = os.environ.get("LEAK_SWEEPER_DISABLE_SELF_UPDATE")

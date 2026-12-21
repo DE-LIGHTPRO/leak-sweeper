@@ -465,7 +465,7 @@ def _source_pills(st):
     return "".join(out)
 
 
-def render_html(st):
+def render_html(st, read_only=False):
     a = st["agent"]
     stats = st["stats"]
     by = stats.get("candidates_by_status") or {}
@@ -490,6 +490,9 @@ def render_html(st):
             agent_cls, _esc(agent_txt)),
         '<span class="chip info"><span class="dot"></span><span id="chip-cycles">%s</span> cycles</span>' % _esc(a.get("cycles") or 0),
     ]
+    if read_only:
+        chips.append('<span class="chip info" title="Read-only mirror of the GitHub cloud runner state; control via Telegram bot">'
+                     '<span class="dot"></span>CLOUD SNAPSHOT</span>')
 
     parts = ['<!doctype html><html lang="en"><head><meta charset="utf-8">',
              '<meta name="viewport" content="width=device-width,initial-scale=1">',
@@ -498,9 +501,11 @@ def render_html(st):
              '<style>%s%s</style></head><body>' % (FONT_FACES, CSS)]
 
     # ---- top bar ----
-    paused_btn = ('<button class="btn warn" id="btn-pause" onclick="act(\'resume\', this)">▶ Resume</button>'
-                  if st["paused"] else
-                  '<button class="btn" id="btn-pause" onclick="act(\'pause\', this)">❚❚ Pause</button>')
+    paused_btn = ""
+    if not read_only:
+        paused_btn = ('<button class="btn warn" id="btn-pause" onclick="act(\'resume\', this)">▶ Resume</button>'
+                      if st["paused"] else
+                      '<button class="btn" id="btn-pause" onclick="act(\'pause\', this)">❚❚ Pause</button>')
     parts.append(
         '<header class="topbar"><div class="wrap topbar-in">'
         '<div class="brand"><div class="logo">%s</div><div><div class="eyebrow">Mission Control</div>'
@@ -1066,6 +1071,8 @@ JS = r"""
 
 
 def make_handler(cfg, agent):
+    read_only = bool((cfg.get("dashboard") or {}).get("read_only", False))
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "leak-sweeper"
         protocol_version = "HTTP/1.1"
@@ -1134,7 +1141,7 @@ def make_handler(cfg, agent):
                 if path == "/api/status":
                     self._send(200, json.dumps(st, indent=2), "application/json; charset=utf-8")
                 elif path in ("/", "/index.html"):
-                    self._send(200, render_html(st), "text/html; charset=utf-8")
+                    self._send(200, render_html(st, read_only=read_only), "text/html; charset=utf-8")
                 else:
                     self._send(404, "not found\n", "text/plain; charset=utf-8")
             except Exception as e:  # noqa: BLE001
@@ -1150,6 +1157,10 @@ def make_handler(cfg, agent):
             # (not granted) CORS preflight. Dashboard is bound to localhost anyway.
             if self.headers.get("X-Sweeper-Action") != "1":
                 self._send(403, json.dumps({"ok": False, "error": "missing action header"}),
+                           "application/json; charset=utf-8")
+                return
+            if read_only:
+                self._send(403, json.dumps({"ok": False, "error": "read-only cloud snapshot; use Telegram bot commands"}),
                            "application/json; charset=utf-8")
                 return
             if path not in ("/api/pause", "/api/resume"):

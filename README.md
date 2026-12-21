@@ -143,6 +143,14 @@ at `/healthz`. It binds to `127.0.0.1` (`dashboard.host`/`port`); do not expose
 it publicly without a reverse proxy + auth. For remote access use
 `ssh -L 8787:127.0.0.1:8787 user@this-mac` or rely on ntfy/Telegram alerts.
 
+When the agent is running in **GitHub Actions cloud mode**, start the local
+read-only mirror with `python3 -m sweeper cloudview` (or the launchd agent in
+`launchd/com.delight.leak-sweeper-viewer.plist`). It downloads the latest
+encrypted state snapshot from the private `leak-sweeper-state` repo every 30 s
+and serves the same dashboard at <http://127.0.0.1:8787/> without starting the
+agent, polling Telegram, or touching wallets. Its pause/resume button is
+disabled (controls stay with the cloud bot: `/pause`, `/resume`).
+
 **Control commands:**
 
 ```bash
@@ -287,7 +295,11 @@ Trade-offs and limits of cloud mode:
 
 - Alerts arrive through **Telegram and ntfy**; macOS Notification Center is not
   available on the Linux runner. The dashboard is bound to `127.0.0.1:8787`
-  inside the ephemeral runner and is not publicly reachable.
+  inside the ephemeral runner and is not publicly reachable; while your Mac is
+  online, run the local read-only mirror (`python3 -m sweeper cloudview`, kept
+  alive by the `com.delight.leak-sweeper-viewer` launchd agent) at
+  <http://127.0.0.1:8787/>. It shows the latest cloud snapshot refreshed every
+  30 s; control commands still go to the Telegram bot.
 - Each handoff between runs has a short startup gap (about a minute) while the
   successor machine boots, installs dependencies and restores state. The runner
   IP belongs to GitHub's cloud rather than your home connection.
@@ -321,6 +333,15 @@ launchctl disable gui/$(id -u)/com.delight.leak-sweeper
 launchctl disable gui/$(id -u)/com.delight.leak-sweeper-awake
 mkdir -p ~/Library/LaunchAgents/disabled
 mv ~/Library/LaunchAgents/com.delight.leak-sweeper*.plist ~/Library/LaunchAgents/disabled/
+```
+
+Do not start the full Mac agent while cloud mode is active. The read-only
+`cloudview` dashboard mirror is safe to run alongside cloud mode because it
+never polls Telegram or sweeps; install it with:
+
+```bash
+cp launchd/com.delight.leak-sweeper-viewer.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.delight.leak-sweeper-viewer.plist
 ```
 
 ### Always-on cloud VPS (independent of your devices)
@@ -402,6 +423,7 @@ moved to `inbox/processed/` (mode 0600); delete them after use.
   (`enabled`, `bot_token`, `chat_id`), `webhook` (`enabled`, `url`, `format`,
   `headers`).
 - `dashboard`: `enabled`, `host` (default `127.0.0.1`), `port` (8787).
+- `cloud_viewer`: optional `snapshot_file` (default `data/cloud-viewer.db`) and `sync_interval` (seconds, default 30) for the local read-only cloud mirror.
 - `destination_monitor`: `enabled`, `interval` (120 s) - read-only monitor of
   the destination wallet on every chain, alerts on increases.
 - `chain_workers` (16), `candidate_workers` (4): parallelism for account/chain

@@ -165,6 +165,11 @@ def cmd_update(args):
     return 0
 
 
+def cmd_cloudview(args):
+    from .cloudview import run_viewer
+    return run_viewer(args.config, port=args.port)
+
+
 def cmd_pause(args):
     cfg = _load(args)
     db = _open_db(cfg)
@@ -249,6 +254,9 @@ def build_parser():
     sp = sub.add_parser("update", help="check for / install dependency updates and verify with selftest")
     sp.add_argument("--check", action="store_true", help="only report available versions")
     sp.set_defaults(func=cmd_update)
+    sp = sub.add_parser("cloudview", help="local read-only dashboard mirror of the cloud runner state (no agent/Telegram/sweeps)")
+    sp.add_argument("--port", type=int, default=None, help="override dashboard port (default from config.json)")
+    sp.set_defaults(func=cmd_cloudview)
     sp = sub.add_parser("pause", help="pause polling/sweeps of the running agent (keeps process alive)")
     sp.set_defaults(func=cmd_pause)
     sp = sub.add_parser("resume", help="resume a paused agent")
