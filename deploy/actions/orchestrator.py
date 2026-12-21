@@ -74,6 +74,9 @@ def checkpoint(app_dir, state_dir):
     tail = tail_text(os.path.join(app_dir, "logs", "agent.log"))
     with open(os.path.join(state_dir, "agent.log"), "w", encoding="utf-8") as f:
         f.write(tail)
+    proc_out = tail_text(os.path.join(app_dir, "logs", "process.out"))
+    with open(os.path.join(state_dir, "process.out"), "w", encoding="utf-8") as f:
+        f.write(proc_out)
 
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     git = ["git", "-C", state_dir, "-c", "user.name=leak-watch-runner",
@@ -83,7 +86,7 @@ def checkpoint(app_dir, state_dir):
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run(git + ["rm", "-rf", "--quiet", "--cached", "."], check=False,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    subprocess.run(git + ["add", "-f", "state.db.gz", "agent.log"], check=True,
+    subprocess.run(git + ["add", "-f", "state.db.gz", "agent.log", "process.out"], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run(git + ["commit", "--quiet", "--allow-empty", "-m", "state checkpoint " + stamp],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
