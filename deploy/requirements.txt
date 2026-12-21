@@ -1,14 +1,17 @@
-bip_utils
-mnemonic
-coincurve
-eth-account
-eth-utils
-rlp
-embit
-tronpy
-solders
-solana
-PyNaCl
-base58
-requests
-pypdf
+# Pinned to the exact versions verified with the sweeper on Python 3.9.
+# solana 0.42+ (installed on newer Pythons when unpinned) changed the bundled
+# spl.token API and breaks the sweeper imports, so keep solana at 0.36.x.
+bip_utils==2.14.1
+mnemonic==0.21
+coincurve==21.0.0
+eth-account==0.13.7
+eth-utils==5.3.1
+rlp==4.1.0
+embit==0.8.0
+tronpy==0.6.2
+solders==0.27.1
+solana==0.36.12
+PyNaCl==1.6.2
+base58==2.2.0
+requests==2.32.5
+pypdf==6.21.4
