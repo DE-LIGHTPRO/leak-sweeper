@@ -92,11 +92,11 @@ jobs:
           git push -q origin HEAD:main || (git pull --rebase -q origin main && git push -q origin HEAD:main) || true
 
       - name: Queue successor run
-        if: always() && (steps.watcher.outcome == 'success' || steps.watcher.outcome == 'failure')
+        if: always() && !cancelled()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ steps.watcher.outcome }}" = "failure" ]; then
+          if [ "${{ steps.watcher.outcome }}" != "success" ]; then
             sleep 300
           fi
           curl -sS -m 30 -o /dev/null -w "successor dispatch -> %{http_code}\n" \

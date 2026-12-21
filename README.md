@@ -261,23 +261,26 @@ under the same GitHub account (created and configured automatically by
   `config.json`.
 
 How the runner stays continuous: `.github/workflows/cloud-runner.yml` runs a job
-for ~5h25m (under GitHub's 6-hour job limit); when it checkpoints, exits and
-dispatches its own successor, a concurrency group lets the pending run start
-within about a minute. The cron trigger every 5 minutes is the backup that keeps
-a successor waiting at all times. The orchestrator snapshots state every 120s
-and again on graceful shutdown, and a tiny heartbeat commit keeps scheduled
-workflows from being paused for repository inactivity. A clean exit queues its
-successor immediately; a failed run waits 5 minutes before queuing a successor
-so transient failures self-heal instead of crash-looping; a manually cancelled
-run stops the chain (the cron schedule will still pick it up again).
+for ~5h25m (under GitHub's 6-hour job limit). The self-dispatching chain is the
+primary continuity mechanism: the orchestrator snapshots state every 120s, exits
+cleanly inside its budget and queues its own successor via the Actions API,
+which starts within about a minute; a concurrency group allows only one runner
+at a time. A clean exit queues its successor immediately; any non-cancelled run
+whose watcher fails or never starts waits 5 minutes before queuing a retry, so
+transient failures self-heal without a tight crash loop. A manual cancellation
+stops the chain. The `*/5` cron trigger is a best-effort extra fallback only:
+GitHub often delays or coalesces scheduled public workflows, so the chain never
+waits for cron. A tiny heartbeat commit keeps scheduled workflows from being
+paused for repository inactivity.
 
 Trade-offs and limits of cloud mode:
 
 - Alerts arrive through **Telegram and ntfy**; macOS Notification Center is not
   available on the Linux runner. The dashboard is bound to `127.0.0.1:8787`
   inside the ephemeral runner and is not publicly reachable.
-- Scheduled Action runs can start seconds to a couple of minutes late, and the
-  runner IP belongs to GitHub's cloud rather than your home connection.
+- Each handoff between runs has a short startup gap (about a minute) while the
+  successor machine boots, installs dependencies and restores state. The runner
+  IP belongs to GitHub's cloud rather than your home connection.
 - A public repository's source code is visible to everyone; credentials remain
   in encrypted Actions secrets. Never commit `config.json` (it is gitignored).
 Manage runs at `https://github.com/DE-LIGHTPRO/leak-sweeper/actions` or with
