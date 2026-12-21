@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+data/
+logs/
+inbox/
+*.db
+*.db-wal
+*.db-shm
+master.key
+config.json
+config.local.json
+.telegram_token
+.x_token

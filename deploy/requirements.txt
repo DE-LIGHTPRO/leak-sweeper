@@ -1,0 +1,14 @@
+bip_utils
+mnemonic
+coincurve
+eth-account
+eth-utils
+rlp
+embit
+tronpy
+solders
+solana
+PyNaCl
+base58
+requests
+pypdf

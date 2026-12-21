@@ -1,0 +1,24 @@
+[Unit]
+Description=leak-sweeper (leaked-key watcher and sweeper)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=leaksweeper
+Group=leaksweeper
+WorkingDirectory=/opt/leak-sweeper
+Environment=PYTHONUNBUFFERED=1
+# Optional: put GITHUB_TOKEN=... in /etc/leak-sweeper.env (chmod 600, owned by root)
+EnvironmentFile=-/etc/leak-sweeper.env
+ExecStart=/opt/leak-sweeper/.venv/bin/python -m sweeper run
+Restart=always
+RestartSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/leak-sweeper/data /opt/leak-sweeper/logs /opt/leak-sweeper/inbox /opt/leak-sweeper/.venv
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,90 @@
+name: leak-sweeper cloud runner
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      run_minutes:
+        description: "Run duration in minutes (1-330, default 325)"
+        required: false
+        default: "325"
+
+concurrency:
+  group: leak-sweeper
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: deploy/requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check --no-input --quiet -r deploy/requirements.txt
+
+      - name: Prepare secrets and private state
+        env:
+          CONFIG_B64: ${{ secrets.CONFIG_B64 }}
+          MASTER_KEY_B64: ${{ secrets.MASTER_KEY_B64 }}
+          STATE_DEPLOY_KEY: ${{ secrets.STATE_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$CONFIG_B64"
+          test -n "$MASTER_KEY_B64"
+          test -n "$STATE_DEPLOY_KEY"
+          mkdir -p data logs inbox "$HOME/.ssh"
+          printf '%s' "$CONFIG_B64" | base64 -d > config.json
+          printf '%s' "$MASTER_KEY_B64" | base64 -d > data/master.key
+          chmod 600 config.json data/master.key
+          python -c "import json; json.load(open('config.json'))"
+          test "$(wc -c < data/master.key | tr -d ' ')" = "32"
+          printf '%s\n' "$STATE_DEPLOY_KEY" > "$HOME/.ssh/state_key"
+          chmod 600 "$HOME/.ssh/state_key"
+          touch "$HOME/.ssh/known_hosts"
+          ssh-keyscan -H github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null
+          echo "GIT_SSH_COMMAND=ssh -i $HOME/.ssh/state_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" >> "$GITHUB_ENV"
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/state_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          rm -rf /tmp/state-repo
+          if ! git clone --quiet --branch state --single-branch git@github.com:DE-LIGHTPRO/leak-sweeper-state.git /tmp/state-repo; then
+            echo "state branch unavailable; starting a fresh state repository"
+            rm -rf /tmp/state-repo
+            mkdir -p /tmp/state-repo
+            git -C /tmp/state-repo init --quiet -b state
+            git -C /tmp/state-repo remote add origin git@github.com:DE-LIGHTPRO/leak-sweeper-state.git
+          fi
+          if [ -f /tmp/state-repo/state.db.gz ]; then
+            gzip -dc /tmp/state-repo/state.db.gz > data/state.db
+            chmod 600 data/state.db
+          fi
+          git -C /tmp/state-repo config user.name "leak-sweeper-runner"
+          git -C /tmp/state-repo config user.email "actions@users.noreply.github.com"
+
+      - name: Run watcher in GitHub cloud
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          MINUTES="${{ github.event.inputs.run_minutes }}"
+          MINUTES="${MINUTES:-325}"
+          python deploy/actions/orchestrator.py --state-dir /tmp/state-repo --duration-minutes "$MINUTES" --checkpoint-seconds 120
+
+      - name: Keep scheduled workflow active
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          date -u +%FT%TZ > .heartbeat
+          git add -f .heartbeat
+          git commit -q -m "heartbeat $(date -u +%FT%TZ)" || true
+          git push -q origin HEAD:main || (git pull --rebase -q origin main && git push -q origin HEAD:main) || true
