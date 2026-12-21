@@ -277,7 +277,8 @@ DEFAULTS = {
         "per_query": 20,
         "max_files_per_cycle": 25,
         "min_interval_between_requests": 6.1,
-        "min_interval_authenticated": 2.6,
+        # Code search is limited to ~10 requests/minute even when authenticated.
+        "min_interval_authenticated": 6.1,
         "queries": [
             '"PRIVATE_KEY" "0x"',
             '"PRIVATE_KEY=" "0x"',

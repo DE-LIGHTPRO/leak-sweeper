@@ -41,8 +41,8 @@ class GitHubSource:
         max_files = int(self.cfg.get("max_files_per_cycle", 40))
         min_interval = float(self.cfg.get("min_interval_between_requests", 6.1))
         if self.token:
-            # Authenticated code search allows 30 requests/minute (unauthenticated ~10).
-            min_interval = min(min_interval, float(self.cfg.get("min_interval_authenticated", 2.6)))
+            # Code search has its own bucket (~10 requests/minute even when authenticated).
+            min_interval = min(min_interval, float(self.cfg.get("min_interval_authenticated", 6.1)))
         seen = self.db.kv_get("github_seen", {}) or {}
         last_req = float(self.db.kv_get("github_last_request", 0) or 0)
         docs = []
