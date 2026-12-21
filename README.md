@@ -252,9 +252,13 @@ under the same GitHub account (created and configured automatically by
   encrypted SQLite state database and a bounded tail of the agent log.
 - **Repository secrets:** `CONFIG_B64` (base64 of `config.json`, which contains
   the Telegram bot token and ntfy topic) and `MASTER_KEY_B64` (base64 of
-  `data/master.key`). They are injected only into the scheduled workflow and are
-  never printed. The vault mnemonic stays only on the Mac - the cloud runner
-  only needs the public destination addresses already in `config.json`.
+  `data/master.key`). Optional `GH_PAT` (a classic GitHub token with `repo` and
+  `gist` scopes) is used for GitHub code/gist search so the runner is not
+  throttled like the built-in Actions token; if absent it falls back to the
+  ephemeral `github.token`. Secrets are injected only into the scheduled
+  workflow and are never printed. The vault mnemonic stays only on the Mac - the
+  cloud runner only needs the public destination addresses already in
+  `config.json`.
 
 How the runner stays continuous: `.github/workflows/cloud-runner.yml` runs a job
 for ~5h25m (under GitHub's 6-hour job limit); when it checkpoints, exits and
