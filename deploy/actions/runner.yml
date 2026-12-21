@@ -16,6 +16,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   run:
@@ -71,6 +72,7 @@ jobs:
           git -C /tmp/state-repo config user.email "actions@users.noreply.github.com"
 
       - name: Run watcher in GitHub cloud
+        id: watcher
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -78,6 +80,18 @@ jobs:
           MINUTES="${{ github.event.inputs.run_minutes }}"
           MINUTES="${MINUTES:-325}"
           python deploy/actions/orchestrator.py --state-dir /tmp/state-repo --duration-minutes "$MINUTES" --checkpoint-seconds 120
+
+      - name: Queue successor run
+        if: always() && steps.watcher.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS -m 30 -o /dev/null -w "successor dispatch -> %{http_code}\n" \
+            -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/cloud-runner.yml/dispatches" \
+            -d '{"ref":"main"}' || true
 
       - name: Keep scheduled workflow active
         if: always()

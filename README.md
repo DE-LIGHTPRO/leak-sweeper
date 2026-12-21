@@ -257,12 +257,13 @@ under the same GitHub account (created and configured automatically by
   only needs the public destination addresses already in `config.json`.
 
 How the runner stays continuous: `.github/workflows/cloud-runner.yml` runs a job
-for ~5h25m (under GitHub's 6-hour job limit) while a concurrency group keeps
-exactly one successor run queued; when the current job checkpoints and exits the
-queued one starts within about a minute. A cron trigger every 5 minutes keeps a
-successor waiting at all times. The orchestrator snapshots state every 120s and
-again on graceful shutdown, and a tiny heartbeat commit keeps scheduled
-workflows from being paused for repository inactivity.
+for ~5h25m (under GitHub's 6-hour job limit); when it checkpoints, exits and
+dispatches its own successor, a concurrency group lets the pending run start
+within about a minute. The cron trigger every 5 minutes is the backup that keeps
+a successor waiting at all times. The orchestrator snapshots state every 120s
+and again on graceful shutdown, and a tiny heartbeat commit keeps scheduled
+workflows from being paused for repository inactivity. A failed startup does not
+queue a successor (avoiding crash loops); the next cron tick simply retries.
 
 Trade-offs and limits of cloud mode:
 
