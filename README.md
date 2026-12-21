@@ -280,6 +280,22 @@ Trade-offs and limits of cloud mode:
   runner IP belongs to GitHub's cloud rather than your home connection.
 - A public repository's source code is visible to everyone; credentials remain
   in encrypted Actions secrets. Never commit `config.json` (it is gitignored).
+Manage runs at `https://github.com/DE-LIGHTPRO/leak-sweeper/actions` or with
+the GitHub CLI:
+
+```bash
+gh run list -R DE-LIGHTPRO/leak-sweeper
+gh workflow disable cloud-runner.yml -R DE-LIGHTPRO/leak-sweeper   # stop future runs
+gh run cancel <run-id> -R DE-LIGHTPRO/leak-sweeper                # stop the active run now
+gh workflow enable cloud-runner.yml -R DE-LIGHTPRO/leak-sweeper   # resume
+```
+
+Disabling the workflow stops future runs; the current run keeps working until
+its 5h25m budget ends unless cancelled. Cancelling skips the successor handoff,
+so the chain stays paused while disabled. To bring the latest cloud state back
+to the Mac, decompress `state.db.gz` from the private `leak-sweeper-state`
+repository's `state` branch into `data/state.db` (agent stopped first).
+
 - **Never run the Mac agent and the cloud runner at the same time**: they share
   the Telegram bot token (long-polling conflict) and destination wallet. Retire
   the Mac agent before the first cloud run and prevent launchd from restarting
