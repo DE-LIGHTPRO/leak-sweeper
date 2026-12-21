@@ -41,7 +41,8 @@ def build_status(cfg, db, agent_state=None):
     now = int(time.time())
     hb = agent_state if agent_state is not None else (db.kv_get("agent_status", {}) or {})
     hb_ts = int(hb.get("ts") or 0)
-    alive = bool(hb_ts and (now - hb_ts) <= 180)
+    # Cloud runners checkpoint state every 120 s; allow sync + push latency before declaring stale.
+    alive = bool(hb_ts and (now - hb_ts) <= 300)
     dest_snap = db.kv_get("dest_balances", {}) or {}
     dest = []
     for v in dest_snap.values():
